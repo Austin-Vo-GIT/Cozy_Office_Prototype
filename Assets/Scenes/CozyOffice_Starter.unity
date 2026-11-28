@@ -31308,6 +31308,10 @@ PrefabInstance:
       propertyPath: m_LocalEulerAnglesHint.z
       value: 180
       objectReference: {fileID: 0}
+    - target: {fileID: -7511558181221131132, guid: 0553755f8a1cd4458a5ba439c0a2b94d, type: 3}
+      propertyPath: 'm_Materials.Array.data[0]'
+      value: 
+      objectReference: {fileID: 2100000, guid: 803c6b6a6a91e4440994da56b4af67be, type: 2}
     - target: {fileID: 919132149155446097, guid: 0553755f8a1cd4458a5ba439c0a2b94d, type: 3}
       propertyPath: m_Name
       value: Janitor_Closet_Door_Sign
