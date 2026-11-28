@@ -70,6 +70,7 @@ public class CozyFocusHighlighter : MonoBehaviour
     {
         if (source == null || !source.isActiveAndEnabled) return default;
         if (source is CozyNPCInteraction npc) return npc.GetFocusCandidate();
+        if (source is CozyWandaInteraction wanda) return wanda.GetFocusCandidate();
         if (source is PrinterCleanupTask printer) return printer.GetFocusCandidate();
         if (source is CabinetCleanupTask cabinet) return cabinet.GetFocusCandidate();
         if (source is CozyDeskSeat seat) return seat.GetFocusCandidate();
