@@ -9224,6 +9224,11 @@ MonoBehaviour:
   holdDuration: 2
   fadeDuration: 2
   meterPosition: {x: 20, y: 20}
+  showStandalonePopup: 1
+  loadOnAwake: 0
+  saveOnAward: 0
+  saveOnQuit: 0
+  saveFileName: cozy_rapport_save.json
 --- !u!4 &168067162
 Transform:
   m_ObjectHideFlags: 0
@@ -34933,6 +34938,8 @@ MonoBehaviour:
   computerDesktop: {fileID: 196076007}
   rapport: {fileID: 168067161}
   deskOrganizer: {fileID: 451695530}
+  showMeterInMenu: 1
+  enableQuickSaveKey: 1
   menuAudioSource: {fileID: 393291061}
   menuClickSound: {fileID: 8300000, guid: 3e413fb333c2044b4bf3ae0a4b4b37a2, type: 3}
   clickVolume: 0.4
@@ -87715,6 +87722,55 @@ Transform:
   - {fileID: 1253809684}
   m_Father: {fileID: 285865803}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!1 &1750566909
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 1750566911}
+  - component: {fileID: 1750566910}
+  m_Layer: 0
+  m_Name: SaveManager
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!114 &1750566910
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1750566909}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 3eb66e411073f4c418365dca55081a89, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::CozySaveManager
+  rapport: {fileID: 168067161}
+  gameMenu: {fileID: 623448018}
+  loadOnStart: 1
+  saveOnQuit: 1
+  saveFileName: cozy_game_save.json
+--- !u!4 &1750566911
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1750566909}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: -11.37994, y: 0.26209, z: -3.57196}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 0}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!1 &1750773359 stripped
 GameObject:
   m_CorrespondingSourceObject: {fileID: 7877541517599096565, guid: 583f5e5d72a5149ebb6a9718d2cef4d2, type: 3}
@@ -111600,3 +111656,4 @@ SceneRoots:
   - {fileID: 990966028}
   - {fileID: 168067162}
   - {fileID: 175281275}
+  - {fileID: 1750566911}
