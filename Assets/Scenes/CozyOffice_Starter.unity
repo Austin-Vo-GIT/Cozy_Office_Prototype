@@ -5692,6 +5692,7 @@ MonoBehaviour:
   task: 1
   coworkerTask: {fileID: 0}
   printerTask: {fileID: 1523880144}
+  cabinetTask: {fileID: 0}
   placementSpot: {fileID: 98969185}
   gameCamera: {fileID: 455295995}
   arrowShader: {fileID: 4800000, guid: 71bbd50ad65da42daa6496d7552dd373, type: 3}
@@ -33134,6 +33135,7 @@ Transform:
   - {fileID: 472690141}
   - {fileID: 1777581416}
   - {fileID: 2141985764}
+  - {fileID: 606605940}
   - {fileID: 1184823115}
   - {fileID: 848312898}
   - {fileID: 698671786}
@@ -34138,6 +34140,37 @@ MeshFilter:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 605301924}
   m_Mesh: {fileID: 10202, guid: 0000000000000000e000000000000000, type: 0}
+--- !u!1 &606605939
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 606605940}
+  m_Layer: 0
+  m_Name: CabinetViewPoint
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &606605940
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 606605939}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0.08873898, y: -0.27278394, z: 0.025275433, w: 0.95764065}
+  m_LocalPosition: {x: -7.5911074, y: 1.1216525, z: 8.940052}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 588650957}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!1 &609985147
 GameObject:
   m_ObjectHideFlags: 0
@@ -39623,6 +39656,7 @@ Transform:
   m_ConstrainProportionsScale: 0
   m_Children:
   - {fileID: 98969185}
+  - {fileID: 1243052010}
   - {fileID: 895484358}
   - {fileID: 1791803957}
   - {fileID: 1675591579}
@@ -47288,6 +47322,7 @@ MonoBehaviour:
   task: 2
   coworkerTask: {fileID: 1285716109}
   printerTask: {fileID: 0}
+  cabinetTask: {fileID: 0}
   placementSpot: {fileID: 67634806}
   gameCamera: {fileID: 455295995}
   arrowShader: {fileID: 4800000, guid: 71bbd50ad65da42daa6496d7552dd373, type: 3}
@@ -53667,6 +53702,18 @@ MonoBehaviour:
   soundVolume: 0.4
   binderPickupSound: {fileID: 8300000, guid: c4d1febf70c80451484b763b4340f470, type: 3}
   binderPickupVolume: 0.4
+  gameCamera: {fileID: 455295995}
+  cabinetViewPoint: {fileID: 606605940}
+  shelfSpot: {fileID: 2146190764}
+  cabinetFov: 60
+  transitionDuration: 0.65
+  shelfClickSize: {x: 0.68, y: 0.38}
+  mouseSensitivity: 0.12
+  horizontalLookLimit: 70
+  lookUpLimit: 30
+  lookDownLimit: 45
+  invertMouseY: 0
+  cameraTransitionSpeed: 8
 --- !u!82 &1042394257
 AudioSource:
   m_ObjectHideFlags: 0
@@ -64080,6 +64127,66 @@ Transform:
   m_CorrespondingSourceObject: {fileID: 8534724498041491796, guid: 54a20e4b3e06a4b2e9f4d3dfbcf7d5fa, type: 3}
   m_PrefabInstance: {fileID: 1241513048}
   m_PrefabAsset: {fileID: 0}
+--- !u!1 &1243052009
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 1243052010}
+  - component: {fileID: 1243052011}
+  m_Layer: 0
+  m_Name: CabinetShelfIndicator
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &1243052010
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1243052009}
+  serializedVersion: 2
+  m_LocalRotation: {x: -0, y: -0, z: -0, w: 1}
+  m_LocalPosition: {x: -18.642, y: 0.05699998, z: -8.753}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 738483869}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &1243052011
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1243052009}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: debde2906efb0459db3f4fc744f6fec6, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::CozyDeliveryIndicator
+  task: 3
+  coworkerTask: {fileID: 0}
+  printerTask: {fileID: 0}
+  cabinetTask: {fileID: 1042394256}
+  placementSpot: {fileID: 2146190764}
+  gameCamera: {fileID: 455295995}
+  arrowShader: {fileID: 4800000, guid: 71bbd50ad65da42daa6496d7552dd373, type: 3}
+  arrowColor: {r: 0.1, g: 1, b: 0.85, a: 1}
+  glowBrightness: 4
+  arrowWidth: 0.12
+  arrowHeight: 0.18
+  hoverHeight: 0.04
+  bobDistance: 0.035
+  bobCyclesPerSecond: 0.7
+  hideWhileMenuOpen: 1
+  previewInPlayMode: 0
 --- !u!1 &1244448781
 GameObject:
   m_ObjectHideFlags: 0
@@ -89852,6 +89959,7 @@ MonoBehaviour:
   task: 0
   coworkerTask: {fileID: 1285716109}
   printerTask: {fileID: 0}
+  cabinetTask: {fileID: 0}
   placementSpot: {fileID: 1791803957}
   gameCamera: {fileID: 455295995}
   arrowShader: {fileID: 4800000, guid: 71bbd50ad65da42daa6496d7552dd373, type: 3}
@@ -110598,6 +110706,9 @@ PrefabInstance:
     - targetCorrespondingSourceObject: {fileID: 7357042211152913487, guid: 583f5e5d72a5149ebb6a9718d2cef4d2, type: 3}
       insertIndex: -1
       addedObject: {fileID: 2013139133}
+    - targetCorrespondingSourceObject: {fileID: 7357042211152913487, guid: 583f5e5d72a5149ebb6a9718d2cef4d2, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 2146190764}
     m_AddedComponents: []
   m_SourcePrefab: {fileID: 100100000, guid: 583f5e5d72a5149ebb6a9718d2cef4d2, type: 3}
 --- !u!4 &2141985764 stripped
@@ -110788,6 +110899,37 @@ Transform:
   m_CorrespondingSourceObject: {fileID: 1606988273563036980, guid: a74a09f4241aa4232807c5f4a5b2fa3d, type: 3}
   m_PrefabInstance: {fileID: 2145713571}
   m_PrefabAsset: {fileID: 0}
+--- !u!1 &2146190763
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 2146190764}
+  m_Layer: 0
+  m_Name: CabinetShelfSpot
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &2146190764
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2146190763}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0.266, y: 0.816, z: 0.131}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 2141985764}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!1 &138956431041204282
 GameObject:
   m_ObjectHideFlags: 0

@@ -4,15 +4,17 @@ using UnityEngine.Rendering;
 [DefaultExecutionOrder(1100)]
 public class CozyDeliveryIndicator : MonoBehaviour
 {
-    public enum DeliveryTask { CoworkerPaperwork = 0, PrinterCleanup = 1, BethPaperworkPickup = 2 }
+    public enum DeliveryTask { CoworkerPaperwork = 0, PrinterCleanup = 1, BethPaperworkPickup = 2, CabinetShelf = 3 }
 
     [Header("Task")]
     [SerializeField] private DeliveryTask task;
     [SerializeField] private CozyNPCInteraction coworkerTask;
     [SerializeField] private PrinterCleanupTask printerTask;
 
+    [SerializeField] private CabinetCleanupTask cabinetTask;
+
     [Header("Position and Camera")]
-    [Tooltip("An empty object on the desktop where the stack will appear.")]
+    [Tooltip("For Cabinet Shelf, the cabinet supplies its Shelf Spot automatically.")]
     [SerializeField] private Transform placementSpot;
     [SerializeField] private Camera gameCamera;
 
@@ -71,11 +73,14 @@ public class CozyDeliveryIndicator : MonoBehaviour
     {
         if (visual == null) return;
         if (gameCamera == null) gameCamera = Camera.main;
+        if (task == DeliveryTask.CabinetShelf && cabinetTask != null)
+            placementSpot = cabinetTask.ShelfSpot;
         bool taskReady = task switch
         {
             DeliveryTask.CoworkerPaperwork => coworkerTask != null && coworkerTask.IsAwaitingDelivery,
             DeliveryTask.PrinterCleanup => printerTask != null && printerTask.IsAwaitingDelivery,
             DeliveryTask.BethPaperworkPickup => coworkerTask != null && coworkerTask.IsAwaitingPickup,
+            DeliveryTask.CabinetShelf => cabinetTask != null && cabinetTask.ShowShelfArrow,
             _ => false
         };
         bool show = (taskReady || previewInPlayMode) && placementSpot != null
