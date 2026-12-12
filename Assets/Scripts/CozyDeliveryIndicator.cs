@@ -4,7 +4,7 @@ using UnityEngine.Rendering;
 [DefaultExecutionOrder(1100)]
 public class CozyDeliveryIndicator : MonoBehaviour
 {
-    public enum DeliveryTask { CoworkerPaperwork, PrinterCleanup }
+    public enum DeliveryTask { CoworkerPaperwork = 0, PrinterCleanup = 1, BethPaperworkPickup = 2 }
 
     [Header("Task")]
     [SerializeField] private DeliveryTask task;
@@ -71,10 +71,14 @@ public class CozyDeliveryIndicator : MonoBehaviour
     {
         if (visual == null) return;
         if (gameCamera == null) gameCamera = Camera.main;
-        bool awaitingDelivery = task == DeliveryTask.CoworkerPaperwork
-            ? coworkerTask != null && coworkerTask.IsAwaitingDelivery
-            : printerTask != null && printerTask.IsAwaitingDelivery;
-        bool show = (awaitingDelivery || previewInPlayMode) && placementSpot != null
+        bool taskReady = task switch
+        {
+            DeliveryTask.CoworkerPaperwork => coworkerTask != null && coworkerTask.IsAwaitingDelivery,
+            DeliveryTask.PrinterCleanup => printerTask != null && printerTask.IsAwaitingDelivery,
+            DeliveryTask.BethPaperworkPickup => coworkerTask != null && coworkerTask.IsAwaitingPickup,
+            _ => false
+        };
+        bool show = (taskReady || previewInPlayMode) && placementSpot != null
             && placementSpot.gameObject.activeInHierarchy && gameCamera != null
             && (!hideWhileMenuOpen || !CozyGameMenu.BlocksGameplay);
         visual.SetActive(show);

@@ -26,6 +26,10 @@ public class CozyNPCInteraction : MonoBehaviour
     private TaskStage stage = TaskStage.NotStarted;
     private bool dialogueOpen;
     public string Objective => GetObjective();
+    public bool IsSpecialDeliveryComplete => stage == TaskStage.Completed;
+    public bool IsAwaitingPickup => isActiveAndEnabled &&
+        stage == TaskStage.CollectPaperwork &&
+        paperwork != null && paperwork.activeInHierarchy;
     public bool IsAwaitingDelivery => isActiveAndEnabled &&
         stage == TaskStage.DeliverPaperwork;
 
