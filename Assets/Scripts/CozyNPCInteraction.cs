@@ -3,6 +3,9 @@ using UnityEngine.InputSystem;
 
 public class CozyNPCInteraction : MonoBehaviour
 {
+    [Header("Dialogue Portrait")]
+    [SerializeField] private Texture2D dialoguePortrait;
+
     [Header("Paperwork Audio")]
     [SerializeField] private AudioSource paperworkAudioSource;
     [SerializeField] private AudioClip paperworkSound;
@@ -179,7 +182,7 @@ public class CozyNPCInteraction : MonoBehaviour
                 ? "I: Accept task     Esc: Not now" : "I or Esc: Close";
             string text = coworkerName + "\n\n" + GetDialogue()
                 + "\n\n" + instructions;
-            CozyOverlayGUI.Draw(text, 800f, 700f, fixedWidth: true);
+            CozyDialoguePortrait.Draw(text, dialoguePortrait);
         }
         else
         {

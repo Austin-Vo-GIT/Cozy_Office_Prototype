@@ -33,6 +33,14 @@ public class CozyFocusHighlighter : MonoBehaviour
     [SerializeField, Range(1f, 8f)] private float widthPixels = 3f;
     [SerializeField, Range(1f, 10f)] private float glowBrightness = 4f;
 
+    [Header("Rounded paper")]
+    [SerializeField] private bool roundedPaper = true;
+    [SerializeField] private Shader roundedPaperShader;
+    [SerializeField, Range(.5f, 3f)] private float paperSoftness = 1.25f;
+    private Material paperMaterial;
+    private Mesh paperQuad;
+    private bool usingPaper;
+
     private static CozyFocusHighlighter instance;
     private static readonly List<MonoBehaviour> sources = new List<MonoBehaviour>();
     private static Candidate inputSelection;
@@ -135,6 +143,15 @@ public class CozyFocusHighlighter : MonoBehaviour
             Debug.LogError("Assign the two URP focus shaders on CozyFocusHighlighter.", this);
             return;
         }
+        if (!roundedPaperShader) roundedPaperShader = Shader.Find("CozyOffice/RoundedPaper");
+        if (roundedPaperShader && roundedPaperShader.isSupported)
+        {
+            paperMaterial = new Material(roundedPaperShader) { hideFlags = HideFlags.DontSave };
+            paperQuad = new Mesh { name = "Paper outline", hideFlags = HideFlags.DontSave };
+        }
+        else if (roundedPaper)
+            Debug.LogWarning("Assign CozyRoundedPaper.shader to use rounded paper. Using original outlines.", this);
+
         maskMaterial = new Material(maskShader) { hideFlags = HideFlags.DontSave };
         for (int i = 0; i < 8; i++)
             edgeMaterials.Add(new Material(edgeShader) { hideFlags = HideFlags.DontSave });
@@ -178,11 +195,16 @@ public class CozyFocusHighlighter : MonoBehaviour
         if (target != null && !target.activeInHierarchy) target = null;
         if (!ready) return;
         RefreshMaterials();
-        if (target != shownTarget)
+        bool paper = roundedPaper && paperMaterial != null &&
+            (selected.owner is PrinterCleanupTask ||
+             (selected.owner is CozyNPCInteraction npc && npc.IsAwaitingPickup))
+            && target != null && target == selected.target;
+        if (target != shownTarget || paper != usingPaper)
         {
             ClearCopies();
             shownTarget = target;
-            if (target != null) BuildCopies(target);
+            usingPaper = paper;
+            if (target != null && !(paper && BuildPaper(target))) BuildCopies(target);
         }
         for (int i = 0; i < copyRenderers.Count; i++)
             if (copyRenderers[i] != null)
@@ -194,6 +216,12 @@ public class CozyFocusHighlighter : MonoBehaviour
     {
         Color hdr = outlineColor * glowBrightness;
         hdr.a = 1f;
+        if (paperMaterial)
+        {
+            paperMaterial.SetColor("_OutlineColor", hdr);
+            paperMaterial.SetFloat("_WidthPixels", widthPixels);
+            paperMaterial.SetFloat("_Softness", paperSoftness);
+        }
         for (int i = 0; i < edgeMaterials.Count; i++)
         {
             float angle = i * Mathf.PI / 4f;
@@ -201,6 +229,70 @@ public class CozyFocusHighlighter : MonoBehaviour
                 new Vector4(Mathf.Cos(angle) * widthPixels, Mathf.Sin(angle) * widthPixels, 0, 0));
             edgeMaterials[i].SetColor("_OutlineColor", hdr);
         }
+    }
+
+    // The scattered sheets are thin scaled cubes. Keep the ring on a plane
+    // just above the sheet so the floor cannot cut through the near corners.
+    private bool BuildPaper(GameObject target)
+    {
+        MeshFilter filter = target.GetComponent<MeshFilter>();
+        MeshRenderer source = target.GetComponent<MeshRenderer>();
+        Bounds b;
+        bool stack = selected.owner is CozyNPCInteraction;
+        if (stack)
+        {
+            // Use the first visible sheet as the axes for the entire stack.
+            // A rotated or nonuniformly scaled parent need not have a mesh.
+            filter = null;
+            source = null;
+            b = default;
+            foreach (MeshFilter sheet in target.GetComponentsInChildren<MeshFilter>())
+            {
+                if (!sheet.sharedMesh || (sheet.gameObject.hideFlags & HideFlags.DontSave) != 0)
+                    continue;
+                MeshRenderer visible = sheet.GetComponent<MeshRenderer>();
+                if (!visible || !visible.enabled) continue;
+                Bounds local = sheet.sharedMesh.bounds;
+                if (!filter)
+                {
+                    filter = sheet;
+                    source = visible;
+                    b = local;
+                    continue;
+                }
+                Matrix4x4 toSheet = filter.transform.worldToLocalMatrix * sheet.transform.localToWorldMatrix;
+                Vector3 lo = local.min, hi = local.max;
+                for (int k = 0; k < 8; k++)
+                {
+                    Vector3 corner = new Vector3((k & 1) == 0 ? lo.x : hi.x,
+                        (k & 2) == 0 ? lo.y : hi.y, (k & 4) == 0 ? lo.z : hi.z);
+                    b.Encapsulate(toSheet.MultiplyPoint3x4(corner));
+                }
+            }
+            if (!filter) return false;
+        }
+        else
+        {
+            if (!filter || !source || !filter.sharedMesh) return false;
+            b = filter.sharedMesh.bounds;
+        }
+        Vector3 c = b.center, e = b.extents;
+        Vector3 scale = filter.transform.lossyScale;
+        if (e.x <= 0 || e.z <= 0 || scale.y <= 0 ||
+            e.y * scale.y > (stack ? .65f : .20f) * Mathf.Min(e.x * Mathf.Abs(scale.x), e.z * Mathf.Abs(scale.z)))
+            return false;
+
+        float y = b.max.y + .0005f / scale.y;
+        paperMaterial.SetVector("_Sheet", new Vector4(c.x, c.z, e.x, e.z));
+        float x = 3f * e.x, z = 3f * e.z;
+        paperQuad.vertices = new Vector3[] {
+            new Vector3(c.x-x, y, c.z-z), new Vector3(c.x+x, y, c.z-z),
+            new Vector3(c.x+x, y, c.z+z), new Vector3(c.x-x, y, c.z+z)
+        };
+        paperQuad.triangles = new int[] {0,2,1,0,3,2};
+        paperQuad.RecalculateBounds();
+        AddCopy(filter, source, paperMaterial, paperQuad);
+        return true;
     }
 
     private void BuildCopies(GameObject target)
@@ -219,15 +311,16 @@ public class CozyFocusHighlighter : MonoBehaviour
             Debug.LogWarning("Focus outline needs a MeshFilter + MeshRenderer on this prop or its children.", target);
     }
 
-    private void AddCopy(MeshFilter filter, MeshRenderer source, Material material)
+    private void AddCopy(MeshFilter filter, MeshRenderer source, Material material, Mesh overrideMesh = null)
     {
         GameObject copy = new GameObject("Focus visual (runtime)");
         copy.hideFlags = HideFlags.DontSave;
         copy.layer = source.gameObject.layer;
         copy.transform.SetParent(filter.transform, false);
-        copy.AddComponent<MeshFilter>().sharedMesh = filter.sharedMesh;
+        Mesh mesh = overrideMesh != null ? overrideMesh : filter.sharedMesh;
+        copy.AddComponent<MeshFilter>().sharedMesh = mesh;
         MeshRenderer renderer = copy.AddComponent<MeshRenderer>();
-        Material[] materials = new Material[filter.sharedMesh.subMeshCount];
+        Material[] materials = new Material[mesh.subMeshCount];
         for (int i = 0; i < materials.Length; i++) materials[i] = material;
         renderer.sharedMaterials = materials;
         renderer.shadowCastingMode = ShadowCastingMode.Off;
@@ -254,6 +347,9 @@ public class CozyFocusHighlighter : MonoBehaviour
     private void OnDisable()
     {
         ClearCopies();
+        if (paperMaterial != null) Destroy(paperMaterial);
+        if (paperQuad != null) Destroy(paperQuad);
+        usingPaper = false;
         if (maskMaterial != null) Destroy(maskMaterial);
         foreach (Material material in edgeMaterials) if (material != null) Destroy(material);
         edgeMaterials.Clear();

@@ -5,6 +5,9 @@ using UnityEngine.InputSystem;
 [DisallowMultipleComponent]
 public class CozyWandaInteraction : MonoBehaviour
 {
+    [Header("Dialogue Portrait")]
+    [SerializeField] private Texture2D dialoguePortrait;
+
     [Header("References")]
     [SerializeField] private PlayerPrototype playerMovement;
     [Tooltip("Optional marker at Wanda's feet. Defaults to this object's position.")]
@@ -155,8 +158,7 @@ public class CozyWandaInteraction : MonoBehaviour
                     string heading = speakerName;
                     if (showingIntroduction && hasPages)
                         heading += "  (" + (pageIndex + 1) + "/" + introduction.Length + ")";
-                    CozyOverlayGUI.Draw(heading + "\n\n" + line + "\n\n" + command,
-                        800f, 700f, fixedWidth: true);
+                    CozyDialoguePortrait.Draw(heading + "\n\n" + line + "\n\n" + command, dialoguePortrait);
                 }
                 else CozyOverlayGUI.Draw("I: Talk to " + speakerName, 600f, 700f);
             }
