@@ -62,11 +62,11 @@ public class CozyRapport : MonoBehaviour
             LoadGame();
     }
 
-    private void OnApplicationQuit()
+    /*private void OnApplicationQuit()
     {
         if (saveOnQuit)
             SaveGame();
-    }
+    }*/
 
     public bool TryAwardOnce(string taskId, int amount, string message)
     {
@@ -82,7 +82,7 @@ public class CozyRapport : MonoBehaviour
         if (rewardAudioSource != null && rewardAudioSource.isActiveAndEnabled && rewardSound != null)
             rewardAudioSource.PlayOneShot(rewardSound, rewardVolume);
 
-        if (CozySaveManager.Instance != null)
+        if (saveOnAward && CozySaveManager.Instance != null)
             CozySaveManager.Instance.SaveAll();
 
         return true;

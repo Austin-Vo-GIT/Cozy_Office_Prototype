@@ -88063,7 +88063,6 @@ MonoBehaviour:
   rapport: {fileID: 168067161}
   gameMenu: {fileID: 623448018}
   loadOnStart: 1
-  saveOnQuit: 1
   saveFileName: cozy_game_save.json
 --- !u!4 &1750566911
 Transform:

@@ -41,7 +41,7 @@ public class CozySaveManager : MonoBehaviour
 
     [Header("Save Settings")]
     [SerializeField] private bool loadOnStart = true;
-    [SerializeField] private bool saveOnQuit = true;
+    //[SerializeField] private bool saveOnQuit = true;
     [SerializeField] private string saveFileName = "cozy_game_save.json";
 
     public static CozySaveManager Instance { get; private set; }
@@ -75,11 +75,11 @@ public class CozySaveManager : MonoBehaviour
             LoadAll();
     }
 
-    private void OnApplicationQuit()
+    /*private void OnApplicationQuit()
     {
         if (saveOnQuit)
             SaveAll();
-    }
+    }*/
 
     public void RegisterModule(ICozySaveable module)
     {
