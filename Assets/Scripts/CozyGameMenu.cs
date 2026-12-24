@@ -90,9 +90,17 @@ public class CozyGameMenu : MonoBehaviour
     {
         ClickSound();
 
+        if (CozySaveManager.Instance != null)
+        {
+            bool ok = CozySaveManager.Instance.SaveAll();
+            saveStatusMessage = ok ? "Saved game progress." : "Failed to save progress.";
+            saveMessageTimer = SaveToastDuration;
+            return;
+        }
+
         if (rapport == null)
         {
-            saveStatusMessage = "Assign Rapport on GameMenu to save.";
+            saveStatusMessage = "Assign CozySaveManager or Rapport to save.";
             saveMessageTimer = SaveToastDuration;
             return;
         }

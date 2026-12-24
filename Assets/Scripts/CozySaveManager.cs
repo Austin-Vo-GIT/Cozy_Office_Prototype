@@ -84,9 +84,17 @@ public class CozySaveManager : MonoBehaviour
     public void RegisterModule(ICozySaveable module)
     {
         if (module == null || string.IsNullOrWhiteSpace(module.SaveId)) return;
+
         if (!registeredModules.Contains(module))
             registeredModules.Add(module);
+
+        // If LoadAll() already ran before this script registered, restore it now.
+        if (hasLoadedOnce && lastLoadedModulePayloads.TryGetValue(module.SaveId, out string payload))
+            module.RestoreStateJson(payload);
     }
+
+    private readonly Dictionary<string, string> lastLoadedModulePayloads = new Dictionary<string, string>();
+    private bool hasLoadedOnce;
 
     public void UnregisterModule(ICozySaveable module)
     {
@@ -106,20 +114,29 @@ public class CozySaveManager : MonoBehaviour
             if (rapport != null)
                 rapport.ExportSaveData(data);
 
+            // Start with previously loaded/saved payloads so disabled modules aren't wiped out.
+            Dictionary<string, string> combinedModules = new Dictionary<string, string>(lastLoadedModulePayloads);
+
             for (int i = 0; i < registeredModules.Count; i++)
             {
                 ICozySaveable module = registeredModules[i];
-                if (module == null) continue;
+                if (module == null || string.IsNullOrWhiteSpace(module.SaveId)) continue;
 
                 string payload = module.CaptureStateJson();
                 if (!string.IsNullOrEmpty(payload))
+                    combinedModules[module.SaveId] = payload;
+            }
+
+            // Keep cache in sync with what we're writing to disk.
+            lastLoadedModulePayloads.Clear();
+            foreach (KeyValuePair<string, string> pair in combinedModules)
+            {
+                lastLoadedModulePayloads[pair.Key] = pair.Value;
+                data.modules.Add(new ModuleSaveEntry
                 {
-                    data.modules.Add(new ModuleSaveEntry
-                    {
-                        saveId = module.SaveId,
-                        jsonPayload = payload
-                    });
-                }
+                    saveId = pair.Key,
+                    jsonPayload = pair.Value
+                });
             }
 
             OnBeforeSave?.Invoke(data);
@@ -171,6 +188,11 @@ public class CozySaveManager : MonoBehaviour
                 }
             }
 
+            lastLoadedModulePayloads.Clear();
+            foreach (KeyValuePair<string, string> pair in moduleMap)
+                lastLoadedModulePayloads[pair.Key] = pair.Value;
+            hasLoadedOnce = true;
+
             for (int i = 0; i < registeredModules.Count; i++)
             {
                 ICozySaveable module = registeredModules[i];
@@ -194,5 +216,8 @@ public class CozySaveManager : MonoBehaviour
     {
         if (File.Exists(SaveFilePath))
             File.Delete(SaveFilePath);
+
+        lastLoadedModulePayloads.Clear();
+        hasLoadedOnce = false;
     }
 }

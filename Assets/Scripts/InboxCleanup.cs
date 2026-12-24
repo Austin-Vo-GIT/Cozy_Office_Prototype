@@ -1,9 +1,24 @@
+using System;
 using UnityEngine;
 using UnityEngine.UI;
 using TMPro;
 
-public class InboxCleanup : MonoBehaviour
+public class InboxCleanup : MonoBehaviour, ICozySaveable
 {
+    [Serializable]
+    private struct SaveState
+    {
+        public int currentEmail;
+        public int mistakes;
+        public bool waitingForNext;
+        public bool completed;
+        public string feedback;
+    }
+
+    [Header("Save System")]
+    [SerializeField] private string saveId = "inbox_cleanup";
+    [SerializeField] private bool saveOnStateChange = true;
+
     [Header("Reward")]
     [SerializeField] private PlayerWorkspaceShop workspaceShop;
 
@@ -113,9 +128,62 @@ public class InboxCleanup : MonoBehaviour
     private bool waitingForNext;
     private bool completed;
     private bool initialized;
+    private bool isRestoring;
+    private string pendingRestoreJson;
 
     private string feedback =
         "Choose Reply, Forward, or Archive. Take your time.";
+
+    public string SaveId => saveId;
+    public bool IsCompleted => completed;
+
+    public string CaptureStateJson()
+    {
+        return JsonUtility.ToJson(new SaveState
+        {
+            currentEmail = currentEmail,
+            mistakes = mistakes,
+            waitingForNext = waitingForNext,
+            completed = completed,
+            feedback = feedback
+        });
+    }
+
+    public void RestoreStateJson(string json)
+    {
+        if (string.IsNullOrWhiteSpace(json)) return;
+
+        if (!initialized)
+        {
+            pendingRestoreJson = json;
+            return;
+        }
+
+        isRestoring = true;
+        try
+        {
+            SaveState state = JsonUtility.FromJson<SaveState>(json);
+            currentEmail = Mathf.Clamp(state.currentEmail, 0, emails.Length);
+            mistakes = Mathf.Max(0, state.mistakes);
+            waitingForNext = state.waitingForNext && !state.completed && currentEmail < emails.Length;
+            completed = state.completed || currentEmail >= emails.Length;
+            feedback = string.IsNullOrEmpty(state.feedback)
+                ? "Choose Reply, Forward, or Archive. Take your time."
+                : state.feedback;
+
+            RefreshDisplay();
+        }
+        finally
+        {
+            isRestoring = false;
+        }
+    }
+
+    private void TriggerSaveIfEnabled()
+    {
+        if (!isRestoring && saveOnStateChange && CozySaveManager.Instance != null)
+            CozySaveManager.Instance.SaveAll();
+    }
 
     private void Awake()
     {
@@ -144,14 +212,36 @@ public class InboxCleanup : MonoBehaviour
         nextButton.onClick.AddListener(NextEmail);
 
         initialized = true;
+
+        if (!string.IsNullOrWhiteSpace(pendingRestoreJson))
+        {
+            string queued = pendingRestoreJson;
+            pendingRestoreJson = null;
+            RestoreStateJson(queued);
+        }
     }
 
     private void OnEnable()
     {
+        if (CozySaveManager.Instance != null)
+            CozySaveManager.Instance.RegisterModule(this);
+
         if (initialized)
         {
             RefreshDisplay();
         }
+    }
+
+    private void Start()
+    {
+        // Ensure registration even if CozySaveManager initialized after OnEnable.
+        if (CozySaveManager.Instance != null)
+            CozySaveManager.Instance.RegisterModule(this);
+    }
+
+    private void OnDisable()
+    {
+        // Do NOT unregister here, because closing the inbox window disables this GameObject.
     }
 
     private void ChooseReply()
@@ -191,6 +281,7 @@ public class InboxCleanup : MonoBehaviour
         }
 
         RefreshDisplay();
+        TriggerSaveIfEnabled();
     }
 
     private void NextEmail()
@@ -215,6 +306,7 @@ public class InboxCleanup : MonoBehaviour
         }
 
         RefreshDisplay();
+        TriggerSaveIfEnabled();
     }
 
     private void RefreshDisplay()
@@ -285,5 +377,8 @@ public class InboxCleanup : MonoBehaviour
 
         if (nextButton != null)
             nextButton.onClick.RemoveListener(NextEmail);
+
+        if (CozySaveManager.Instance != null)
+            CozySaveManager.Instance.UnregisterModule(this);
     }
 }

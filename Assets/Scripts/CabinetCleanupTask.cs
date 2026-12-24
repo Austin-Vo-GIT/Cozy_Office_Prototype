@@ -2,8 +2,18 @@ using System;
 using UnityEngine;
 using UnityEngine.InputSystem;
 
-public class CabinetCleanupTask : MonoBehaviour
+public class CabinetCleanupTask : MonoBehaviour, ICozySaveable
 {
+    [Serializable]
+    private struct SaveState
+    {
+        public bool completed;
+        public int collectedCount;
+        public bool c0;
+        public bool c1;
+        public bool c2;
+    }
+
     [Serializable]
     public class CabinetDoor
     {
@@ -18,6 +28,9 @@ public class CabinetCleanupTask : MonoBehaviour
     [SerializeField] private Transform interactionPoint;
     [SerializeField] private GameObject cabinetHighlight;
     [SerializeField] private CozyRapport rapport;
+    [SerializeField] private GameObject[] messObjects;
+    [SerializeField] private GameObject[] cleanObjects;
+    [SerializeField] private Collider interactTrigger;
 
     [Header("Doors - assign two hinge transforms")]
     [SerializeField] private CabinetDoor[] doors = new CabinetDoor[2];
@@ -48,9 +61,9 @@ public class CabinetCleanupTask : MonoBehaviour
     [SerializeField] private Transform cabinetViewPoint;
     [Tooltip("Center of the top shelf at the front lip. Keep outside OrganizedBinders.")]
     [SerializeField] private Transform shelfSpot;
-    [SerializeField, Range(30,90)] private float cabinetFov = 60;
+    [SerializeField, Range(30, 90)] private float cabinetFov = 60;
     [SerializeField, Min(.1f)] private float transitionDuration = .65f;
-    [SerializeField] private Vector2 shelfClickSize = new Vector2(.68f,.38f);
+    [SerializeField] private Vector2 shelfClickSize = new Vector2(.68f, .38f);
 
     [Header("Right mouse look")]
     [SerializeField] private float mouseSensitivity = .12f;
@@ -65,8 +78,8 @@ public class CabinetCleanupTask : MonoBehaviour
     private void CopyDesk()
     {
         if (Application.isPlaying) return;
-        var desk = UnityEngine.Object.FindFirstObjectByType<CozyDeskSeat>();
-        if (!desk) { Debug.LogWarning("No active desk in this scene.",this); return; }
+        var desk = UnityEngine.Object.FindAnyObjectByType<CozyDeskSeat>();
+        if (!desk) { Debug.LogWarning("No active desk in this scene.", this); return; }
         var source = new UnityEditor.SerializedObject(desk);
         var dest = new UnityEditor.SerializedObject(this);
         foreach (string key in new[]{"mouseSensitivity","horizontalLookLimit","lookUpLimit",
@@ -103,7 +116,9 @@ public class CabinetCleanupTask : MonoBehaviour
     private float swingElapsed;
     private bool initialized;
     private bool rewardHandled;
+    private string pendingRestoreJson;
 
+    public string SaveId => "cabinet-cleanup";
     public bool Completed => stage == Stage.Completed;
     public string ProgressSummary
     {
@@ -122,16 +137,101 @@ public class CabinetCleanupTask : MonoBehaviour
         }
     }
 
-    private void OnEnable() { CozyFocusHighlighter.RegisterSource(this); }
+    private void OnEnable()
+    {
+        CozyFocusHighlighter.RegisterSource(this);
+        CozySaveManager.Instance?.RegisterModule(this);
+    }
 
     private void OnDisable()
     {
         CozyFocusHighlighter.UnregisterSource(this);
+        CozySaveManager.Instance?.UnregisterModule(this);
         if (view != View.Office) Restore();
+    }
+
+    public string CaptureStateJson()
+    {
+        return JsonUtility.ToJson(new SaveState
+        {
+            completed = Completed,
+            collectedCount = collectedCount,
+            c0 = collected[0],
+            c1 = collected[1],
+            c2 = collected[2]
+        });
+    }
+
+    public void RestoreStateJson(string json)
+    {
+        if (!initialized)
+        {
+            pendingRestoreJson = json;
+            return;
+        }
+
+        SaveState state = default;
+        bool hasPayload = !string.IsNullOrWhiteSpace(json);
+        if (hasPayload)
+            state = JsonUtility.FromJson<SaveState>(json);
+
+        bool fromRapport = rapport != null && rapport.HasAwardedTask(SaveId);
+        if (state.completed || fromRapport)
+        {
+            ApplyCompletedState();
+            return;
+        }
+
+        if (!hasPayload) return;
+
+        collected[0] = state.c0;
+        collected[1] = state.c1;
+        collected[2] = state.c2;
+        collectedCount = (collected[0] ? 1 : 0) + (collected[1] ? 1 : 0) + (collected[2] ? 1 : 0);
+
+        for (int i = 0; i < messyBinders.Length; i++)
+            if (messyBinders[i] != null) messyBinders[i].SetActive(!collected[i]);
+
+        if (collectedCount >= 3)
+        {
+            if (organizedBinders != null) organizedBinders.SetActive(true);
+            stage = Stage.ReadyToClose;
+        }
+        else if (collectedCount > 0)
+        {
+            stage = Stage.Collecting;
+        }
+    }
+
+    private void ApplyCompletedState()
+    {
+        stage = Stage.Completed;
+        rewardHandled = true;
+        collected[0] = collected[1] = collected[2] = true;
+        collectedCount = 3;
+
+        if (interactTrigger != null) interactTrigger.enabled = false;
+        if (messObjects != null)
+            foreach (GameObject go in messObjects) if (go != null) go.SetActive(false);
+        if (cleanObjects != null)
+            foreach (GameObject go in cleanObjects) if (go != null) go.SetActive(true);
+
+        if (messyBinders != null)
+            foreach (GameObject binder in messyBinders) if (binder != null) binder.SetActive(false);
+        if (organizedBinders != null) organizedBinders.SetActive(true);
+
+        if (doors != null)
+        {
+            foreach (CabinetDoor door in doors)
+                if (door != null && door.hinge != null)
+                    door.hinge.localRotation = Quaternion.Euler(door.closedLocalEuler);
+        }
     }
 
     private void Start()
     {
+        CozySaveManager.Instance?.RegisterModule(this);
+
         bool valid = playerMovement != null && interactionPoint != null &&
             organizedBinders != null && rapport != null &&
             doors != null && doors.Length == 2 &&
@@ -171,7 +271,7 @@ public class CabinetCleanupTask : MonoBehaviour
             enabled = false;
             return;
         }
-        for (int i=0; i<3; ++i)
+        for (int i = 0; i < 3; ++i)
         {
             meshes[i] = messyBinders[i].GetComponentsInChildren<MeshFilter>(true);
             if (meshes[i].Length == 0)
@@ -184,6 +284,13 @@ public class CabinetCleanupTask : MonoBehaviour
         organizedBinders.SetActive(false);
         // Deliberately leave both hinges in their authored starting poses.
         initialized = true;
+
+        if (pendingRestoreJson != null || (rapport != null && rapport.HasAwardedTask(SaveId)))
+        {
+            string queued = pendingRestoreJson;
+            pendingRestoreJson = null;
+            RestoreStateJson(queued);
+        }
     }
 
     [ContextMenu("Capture Current Door Rotations As CLOSED")]
@@ -263,7 +370,7 @@ public class CabinetCleanupTask : MonoBehaviour
         }
         renderers = playerMovement.GetComponentsInChildren<Renderer>(true);
         visibility = new bool[renderers.Length];
-        for (int i=0; i<renderers.Length; ++i)
+        for (int i = 0; i < renderers.Length; ++i)
         {
             visibility[i] = renderers[i].enabled;
             renderers[i].enabled = false;
@@ -304,7 +411,7 @@ public class CabinetCleanupTask : MonoBehaviour
             gameCamera.fieldOfView = officeFov;
             gameCamera.nearClipPlane = officeClip;
         }
-        for (int i=0; i<renderers.Length; ++i)
+        for (int i = 0; i < renderers.Length; ++i)
             if (renderers[i]) renderers[i].enabled = visibility[i];
         if (body) body.isKinematic = wasKinematic;
         if (playerMovement) playerMovement.enabled = true;
@@ -396,7 +503,7 @@ public class CabinetCleanupTask : MonoBehaviour
     {
         float best = float.PositiveInfinity;
         int result = -1;
-        for (int i=0; i<3; ++i)
+        for (int i = 0; i < 3; ++i)
         {
             if (collected[i] || !messyBinders[i].activeInHierarchy) continue;
             foreach (MeshFilter mesh in meshes[i])
@@ -441,7 +548,7 @@ public class CabinetCleanupTask : MonoBehaviour
         bool entering = view == View.Entering;
         elapsed += Time.deltaTime;
         float u = Mathf.Clamp01(elapsed / Mathf.Max(.1f, transitionDuration));
-        float t = Mathf.SmoothStep(0,1,u);
+        float t = Mathf.SmoothStep(0, 1, u);
         cam.SetPositionAndRotation(
             Vector3.Lerp(startPos, entering ? cabinetViewPoint.position : officePos, t),
             Quaternion.Slerp(startRot, entering ? cabinetViewPoint.rotation : officeRot, t));
@@ -474,7 +581,6 @@ public class CabinetCleanupTask : MonoBehaviour
         }
         if (t < 1f) return;
         stage = opening ? Stage.Collecting : Stage.Completed;
-        
     }
 
     private void PlaySound(AudioClip clip)

@@ -187,6 +187,13 @@ public class CozyRapport : MonoBehaviour
         }
     }
 
+    public bool HasAwardedTask(string taskId)
+    {
+        return !string.IsNullOrEmpty(taskId)
+            && awardedTasks != null
+            && awardedTasks.Contains(taskId);
+    }
+
     private void OnGUI()
     {
         if (!showStandalonePopup || !popupActive || CozyGameMenu.IsOpen) return;

@@ -1,9 +1,17 @@
+using System;
 using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.InputSystem;
 
-public class PrinterCleanupTask : MonoBehaviour
+public class PrinterCleanupTask : MonoBehaviour, ICozySaveable
 {
+    [Serializable]
+    private struct SaveState
+    {
+        public bool completed;
+        public bool[] collected;
+    }
+
     [Header("References")]
     [SerializeField] private Transform player;
     [SerializeField] private GameObject[] loosePapers;
@@ -26,6 +34,9 @@ public class PrinterCleanupTask : MonoBehaviour
     private bool initialized;
     private int nearbyPaperIndex = -1;
     private PlayerPrototype playerMovement;
+    private string pendingRestoreJson;
+
+    public string SaveId => "printer-cleanup";
 
     public string ProgressSummary
     {
@@ -63,9 +74,78 @@ public class PrinterCleanupTask : MonoBehaviour
         return default;
     }
 
-    private void OnEnable() { CozyFocusHighlighter.RegisterSource(this); }
+    private void OnEnable()
+    {
+        CozyFocusHighlighter.RegisterSource(this);
+        CozySaveManager.Instance?.RegisterModule(this);
+    }
 
-    private void OnDisable() { CozyFocusHighlighter.UnregisterSource(this); }
+    private void OnDisable()
+    {
+        CozyFocusHighlighter.UnregisterSource(this);
+        CozySaveManager.Instance?.UnregisterModule(this);
+    }
+
+    public string CaptureStateJson()
+    {
+        bool[] snapshot = collected != null ? (bool[])collected.Clone() : Array.Empty<bool>();
+        return JsonUtility.ToJson(new SaveState
+        {
+            completed = completed,
+            collected = snapshot
+        });
+    }
+
+    public void RestoreStateJson(string json)
+    {
+        if (!initialized)
+        {
+            pendingRestoreJson = json;
+            return;
+        }
+
+        SaveState state = default;
+        bool hasPayload = !string.IsNullOrWhiteSpace(json);
+        if (hasPayload)
+            state = JsonUtility.FromJson<SaveState>(json);
+
+        bool fromRapport = rapport != null && rapport.HasAwardedTask(SaveId);
+        if (state.completed || fromRapport)
+        {
+            ApplyCompletedState();
+            return;
+        }
+
+        if (!hasPayload || state.collected == null || collected == null) return;
+
+        collectedCount = 0;
+        int count = Mathf.Min(state.collected.Length, collected.Length);
+        for (int i = 0; i < count; i++)
+        {
+            collected[i] = state.collected[i];
+            if (collected[i]) collectedCount++;
+            if (loosePapers[i] != null)
+                loosePapers[i].SetActive(!collected[i]);
+        }
+    }
+
+    private void ApplyCompletedState()
+    {
+        completed = true;
+        if (collected != null)
+        {
+            for (int i = 0; i < collected.Length; i++)
+                collected[i] = true;
+            collectedCount = collected.Length;
+        }
+        if (loosePapers != null)
+        {
+            foreach (GameObject paper in loosePapers)
+                if (paper != null) paper.SetActive(false);
+        }
+        if (completedStack != null)
+            completedStack.SetActive(true);
+    }
 
     private void Start()
     {
@@ -93,6 +173,15 @@ public class PrinterCleanupTask : MonoBehaviour
         collected = new bool[loosePapers.Length];
         completedStack.SetActive(false);
         initialized = true;
+
+        CozySaveManager.Instance?.RegisterModule(this);
+
+        if (pendingRestoreJson != null || (rapport != null && rapport.HasAwardedTask(SaveId)))
+        {
+            string queued = pendingRestoreJson;
+            pendingRestoreJson = null;
+            RestoreStateJson(queued);
+        }
     }
 
     private void Update()

@@ -1,9 +1,22 @@
+using System;
 using UnityEngine;
 using UnityEngine.InputSystem;
 
 [DefaultExecutionOrder(100)]
-public class CozyDeskOrganizer : MonoBehaviour
+public class CozyDeskOrganizer : MonoBehaviour, ICozySaveable
 {
+    [Serializable]
+    private struct SaveState
+    {
+        public bool completionArmed;
+        public bool organizationCompleted;
+        public bool[] itemTidyStates;
+    }
+
+    [Header("Save System")]
+    [SerializeField] private string saveId = "cozy_desk_organizer";
+    [SerializeField] private bool saveOnStateChange = true;
+
     [Header("References")]
     [SerializeField] private CozyDeskSeat deskSeat;
     [SerializeField] private Camera gameCamera;
@@ -13,11 +26,71 @@ public class CozyDeskOrganizer : MonoBehaviour
     [SerializeField, Min(1)] private int organizationReward = 10;
     private bool completionArmed;
     private bool organizationCompleted;
+    private bool isRestoring;
+
+    public string SaveId => saveId;
     public bool OrganizationCompleted => organizationCompleted;
 
     [Header("Interaction")]
     [SerializeField, Min(0.1f)] private float interactionRange = 3f;
     private CozyDeskItem hoveredItem;
+
+    public string CaptureStateJson()
+    {
+        bool[] tidyStates = null;
+        if (deskItems != null && deskItems.Length > 0)
+        {
+            tidyStates = new bool[deskItems.Length];
+            for (int i = 0; i < deskItems.Length; i++)
+                tidyStates[i] = deskItems[i] != null && deskItems[i].IsTidy;
+        }
+
+        return JsonUtility.ToJson(new SaveState
+        {
+            completionArmed = completionArmed,
+            organizationCompleted = organizationCompleted,
+            itemTidyStates = tidyStates
+        });
+    }
+
+    public void RestoreStateJson(string json)
+    {
+        if (string.IsNullOrWhiteSpace(json)) return;
+
+        isRestoring = true;
+        try
+        {
+            SaveState state = JsonUtility.FromJson<SaveState>(json);
+            completionArmed = state.completionArmed;
+            organizationCompleted = state.organizationCompleted;
+
+            if (deskItems != null && state.itemTidyStates != null)
+            {
+                int count = Mathf.Min(deskItems.Length, state.itemTidyStates.Length);
+                for (int i = 0; i < count; i++)
+                {
+                    if (state.itemTidyStates[i] && deskItems[i] != null && !deskItems[i].IsTidy)
+                        deskItems[i].Straighten();
+                }
+            }
+        }
+        finally
+        {
+            isRestoring = false;
+        }
+    }
+
+    private void TriggerSaveIfEnabled()
+    {
+        if (!isRestoring && saveOnStateChange && CozySaveManager.Instance != null)
+            CozySaveManager.Instance.SaveAll();
+    }
+
+    private void OnEnable()
+    {
+        if (CozySaveManager.Instance != null)
+            CozySaveManager.Instance.RegisterModule(this);
+    }
 
     private void Start()
     {
@@ -35,6 +108,10 @@ public class CozyDeskOrganizer : MonoBehaviour
             foreach (CozyDeskItem item in deskItems)
                 if (item == null)
                     Debug.LogWarning("CozyDeskOrganizer: A Desk Items entry is missing; completion is blocked.", this);
+
+        // Ensure registration even if CozySaveManager initialized after OnEnable.
+        if (CozySaveManager.Instance != null)
+            CozySaveManager.Instance.RegisterModule(this);
     }
 
     private void LateUpdate()
@@ -62,6 +139,7 @@ public class CozyDeskOrganizer : MonoBehaviour
         {
             hoveredItem.Straighten();
             hoveredItem = null;
+            TriggerSaveIfEnabled();
         }
         CozyFocusHighlighter.SetDeskTarget(hoveredItem != null ? hoveredItem.gameObject : null);
     }
@@ -85,6 +163,7 @@ public class CozyDeskOrganizer : MonoBehaviour
         if (!completionArmed || rapport == null || !rapport.isActiveAndEnabled) return;
         rapport.TryAwardOnce("desk-organization", organizationReward, "Desk organized!");
         organizationCompleted = true;
+        TriggerSaveIfEnabled();
     }
 
     private bool BelongsToThisDesk(CozyDeskItem item)
@@ -95,7 +174,12 @@ public class CozyDeskOrganizer : MonoBehaviour
         return false;
     }
 
-    private void OnDisable() { hoveredItem = null; }
+    private void OnDisable()
+    {
+        if (CozySaveManager.Instance != null)
+            CozySaveManager.Instance.UnregisterModule(this);
+        hoveredItem = null;
+    }
 
     private void OnGUI()
     {

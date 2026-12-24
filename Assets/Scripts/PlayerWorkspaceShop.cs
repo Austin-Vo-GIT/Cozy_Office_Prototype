@@ -1,7 +1,8 @@
+using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.InputSystem;
 
-public class PlayerWorkspaceShop : MonoBehaviour
+public class PlayerWorkspaceShop : MonoBehaviour, ICozySaveable
 {
     [Header("Decoration Placement Audio")]
     [SerializeField] private AudioSource placementAudioSource;
@@ -20,9 +21,14 @@ public class PlayerWorkspaceShop : MonoBehaviour
     [SerializeField, Min(0)] private int decorationCost = 15;
     [SerializeField, Min(0)] private int taskReward = 25;
     [SerializeField, Min(0.1f)] private float interactionDistance = 1.5f;
+    [SerializeField] private bool saveOnChange = true;
 
     [Header("Reward Popup")]
     [SerializeField] private CozyRewardPopup rewardPopup;
+
+    private string pendingRestoreJson;
+    private bool hasRestoredState;
+    private bool isRestoring;
 
     private void Awake()
     {
@@ -42,8 +48,163 @@ public class PlayerWorkspaceShop : MonoBehaviour
         public ShopItem(string name, int cost) { itemName = name; price = cost; }
     }
 
+    [System.Serializable]
+    private struct PlacedObjectRecord
+    {
+        public string itemName;
+        public string objectName;
+        public bool isActive;
+    }
+
+    [System.Serializable]
+    private class ShopSaveState
+    {
+        public int balance;
+        public bool inboxCompleted;
+        public bool rewardReceived;
+        public bool decorationPurchased;
+        public List<string> purchasedItemNames = new List<string>();
+        public List<PlacedObjectRecord> placedObjects = new List<PlacedObjectRecord>();
+    }
+
+    public string SaveId => "workspace-shop";
+
+    private void OnEnable()
+    {
+        if (CozySaveManager.Instance != null)
+            CozySaveManager.Instance.RegisterModule(this);
+    }
+
+    private void OnDisable()
+    {
+        if (CozySaveManager.Instance != null)
+            CozySaveManager.Instance.UnregisterModule(this);
+    }
+
+    private void TriggerSaveIfEnabled()
+    {
+        if (!isRestoring && saveOnChange && CozySaveManager.Instance != null)
+            CozySaveManager.Instance.SaveAll();
+    }
+
+    public string CaptureStateJson()
+    {
+        ShopSaveState state = new ShopSaveState
+        {
+            balance = balance,
+            inboxCompleted = inboxRewardReceived,
+            rewardReceived = rewardReceived,
+            decorationPurchased = decorationPurchased
+        };
+
+        if (items != null)
+        {
+            for (int i = 0; i < items.Length; i++)
+            {
+                ShopItem item = items[i];
+                if (item == null) continue;
+
+                if (item.purchased && !string.IsNullOrEmpty(item.itemName))
+                    state.purchasedItemNames.Add(item.itemName);
+
+                if (item.purchased || (item.placedObject != null && item.placedObject.activeSelf))
+                {
+                    state.placedObjects.Add(new PlacedObjectRecord
+                    {
+                        itemName = item.itemName,
+                        objectName = item.placedObject != null ? item.placedObject.name : string.Empty,
+                        isActive = item.placedObject != null ? item.placedObject.activeSelf : true
+                    });
+                }
+            }
+        }
+
+        return JsonUtility.ToJson(state);
+    }
+
+    public void RestoreStateJson(string json)
+    {
+        if (string.IsNullOrWhiteSpace(json)) return;
+
+        if (!initialized)
+        {
+            pendingRestoreJson = json;
+            return;
+        }
+
+        ShopSaveState state = JsonUtility.FromJson<ShopSaveState>(json);
+        if (state == null) return;
+
+        isRestoring = true;
+        try
+        {
+            balance = state.balance;
+            inboxRewardReceived = state.inboxCompleted;
+            rewardReceived = state.rewardReceived;
+            decorationPurchased = state.decorationPurchased;
+            hasRestoredState = true;
+
+            var ownedNames = new HashSet<string>(
+                state.purchasedItemNames ?? new List<string>());
+            var placedByItemName = new Dictionary<string, PlacedObjectRecord>();
+            var placedByObjectName = new Dictionary<string, PlacedObjectRecord>();
+
+            if (state.placedObjects != null)
+            {
+                for (int i = 0; i < state.placedObjects.Count; i++)
+                {
+                    PlacedObjectRecord record = state.placedObjects[i];
+                    if (!string.IsNullOrEmpty(record.itemName))
+                        placedByItemName[record.itemName] = record;
+                    if (!string.IsNullOrEmpty(record.objectName))
+                        placedByObjectName[record.objectName] = record;
+                }
+            }
+
+            if (items != null)
+            {
+                for (int i = 0; i < items.Length; i++)
+                {
+                    ShopItem item = items[i];
+                    if (item == null) continue;
+
+                    bool hasPlacedRecord =
+                        (!string.IsNullOrEmpty(item.itemName) && placedByItemName.ContainsKey(item.itemName)) ||
+                        (item.placedObject != null && placedByObjectName.ContainsKey(item.placedObject.name));
+
+                    bool isOwned =
+                        (!string.IsNullOrEmpty(item.itemName) && ownedNames.Contains(item.itemName)) ||
+                        hasPlacedRecord ||
+                        (i == 0 && decorationPurchased);
+
+                    item.purchased = isOwned;
+
+                    if (item.placedObject != null)
+                    {
+                        bool shouldBeActive = isOwned;
+                        if (!string.IsNullOrEmpty(item.itemName) &&
+                            placedByItemName.TryGetValue(item.itemName, out PlacedObjectRecord recByItem))
+                            shouldBeActive = recByItem.isActive;
+                        else if (placedByObjectName.TryGetValue(item.placedObject.name, out PlacedObjectRecord recByObj))
+                            shouldBeActive = recByObj.isActive;
+
+                        item.placedObject.SetActive(shouldBeActive);
+                    }
+                }
+            }
+
+            if (items != null && items.Length > 0 && items[0] != null && items[0].purchased)
+                decorationPurchased = true;
+        }
+        finally
+        {
+            isRestoring = false;
+        }
+    }
+
     [Header("Decoration Catalog")]
-    [SerializeField] private ShopItem[] items =
+    [SerializeField]
+    private ShopItem[] items =
     {
         new ShopItem("Pendulum", 15),
         new ShopItem("Wall picture", 12),
@@ -92,7 +253,6 @@ public class PlayerWorkspaceShop : MonoBehaviour
         && Cursor.lockState != CursorLockMode.Locked
         && !(Keyboard.current != null && Keyboard.current.lKey.isPressed);
 
-    // Prevent a shop click from also straightening an object behind the panel.
     public static bool PointerOverPurchasePanel()
     {
         if (panelClickFrame == Time.frameCount) return true;
@@ -121,14 +281,16 @@ public class PlayerWorkspaceShop : MonoBehaviour
 
     private void Start()
     {
+        if (CozySaveManager.Instance != null)
+            CozySaveManager.Instance.RegisterModule(this);
+
         activeShop = this;
         if (items == null) items = new ShopItem[0];
-        var seen = new System.Collections.Generic.HashSet<GameObject>();
+        var seen = new HashSet<GameObject>();
         for (int i = 0; i < items.Length; i++)
         {
             ShopItem item = items[i];
             if (item == null) continue;
-            // Reuse the original pendulum assignment if the first entry is empty.
             if (i == 0 && item.placedObject == null)
             {
                 item.placedObject = decoration;
@@ -144,9 +306,16 @@ public class PlayerWorkspaceShop : MonoBehaviour
                 item.placedObject = null;
                 continue;
             }
-            item.placedObject.SetActive(false);
+            item.placedObject.SetActive(item.purchased);
         }
         initialized = true;
+
+        if (!string.IsNullOrWhiteSpace(pendingRestoreJson))
+        {
+            string queued = pendingRestoreJson;
+            pendingRestoreJson = null;
+            RestoreStateJson(queued);
+        }
     }
 
     public void GrantInboxReward()
@@ -157,6 +326,7 @@ public class PlayerWorkspaceShop : MonoBehaviour
         if (rewardPopup != null) rewardPopup.ShowReward(15, balance);
         PlayRewardSound();
         ShowNotification("Inbox cleaned! Earned $15.");
+        TriggerSaveIfEnabled();
     }
 
     public void GrantTaskReward()
@@ -167,6 +337,7 @@ public class PlayerWorkspaceShop : MonoBehaviour
         if (rewardPopup != null) rewardPopup.ShowReward(taskReward, balance);
         PlayRewardSound();
         ShowNotification($"Paperwork delivered! Earned ${taskReward}.");
+        TriggerSaveIfEnabled();
     }
 
     private void PlayRewardSound()
@@ -194,13 +365,11 @@ public class PlayerWorkspaceShop : MonoBehaviour
             panelClickFrame = Time.frameCount;
         }
 
-        // Capture the press before OnGUI can spend money and hide the panel.
         if (PointerOverPurchasePanel() && Mouse.current != null
             && Mouse.current.leftButton.wasPressedThisFrame)
             panelClickFrame = Time.frameCount;
     }
 
-    // Retained for compatibility; the old B shortcut is no longer used.
     public void TryPurchaseDecoration() { TryPurchaseItem(0); }
 
     private void TryPurchaseItem(int index, bool fromMainMenu = false)
@@ -226,10 +395,9 @@ public class PlayerWorkspaceShop : MonoBehaviour
         ShowNotification(item.itemName + " placed in your cubicle!");
         if (!HasAffordableItem()) shopExpanded = false;
         panelClickFrame = Time.frameCount;
+        TriggerSaveIfEnabled();
     }
 
-    // Called by the main menu even when computer mode disables this component.
-    // The caller owns the GUI matrix, surrounding panel and scroll view.
     public void DrawMainMenuCatalog(GUIStyle label, GUIStyle button)
     {
         GUILayout.Label($"Balance: ${balance}", label);
@@ -283,7 +451,7 @@ public class PlayerWorkspaceShop : MonoBehaviour
             GUI.matrix = Matrix4x4.TRS(Vector3.zero, Quaternion.identity,
                 new Vector3(Screen.width / 1280f, Screen.height / 720f, 1f));
             GUIStyle label = new GUIStyle(GUI.skin.label)
-                { fontSize = 19, wordWrap = true };
+            { fontSize = 19, wordWrap = true };
             GUIStyle button = new GUIStyle(GUI.skin.button) { fontSize = 18 };
             if (!shopExpanded)
             {
@@ -338,5 +506,4 @@ public class PlayerWorkspaceShop : MonoBehaviour
     }
 
     private void ShowNotification(string message) { notification = message; }
-
 }

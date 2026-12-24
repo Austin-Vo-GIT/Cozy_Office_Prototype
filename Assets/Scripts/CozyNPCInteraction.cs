@@ -1,8 +1,21 @@
+using System;
 using UnityEngine;
 using UnityEngine.InputSystem;
 
-public class CozyNPCInteraction : MonoBehaviour
+public class CozyNPCInteraction : MonoBehaviour, ICozySaveable
 {
+    [Serializable]
+    private struct SaveState
+    {
+        public TaskStage stage;
+        public bool rewardGranted;
+        public bool hasHelpedNPC;
+    }
+
+    [Header("Save System")]
+    [SerializeField] private string saveId = "cozy_npc_paperwork";
+    [SerializeField] private bool saveOnStateChange = true;
+
     [Header("Dialogue Portrait")]
     [SerializeField] private Texture2D dialoguePortrait;
 
@@ -10,31 +23,105 @@ public class CozyNPCInteraction : MonoBehaviour
     [SerializeField] private AudioSource paperworkAudioSource;
     [SerializeField] private AudioClip paperworkSound;
     [SerializeField, Range(0f, 1f)] private float paperworkVolume = 0.5f;
+
     [Header("References")]
     [SerializeField] private Transform player;
     [SerializeField] private GameObject paperwork;
     [SerializeField] private Transform deliveryPoint;
     [SerializeField] private GameObject deliveredPaperwork;
     [SerializeField] private PlayerWorkspaceShop workspaceShop;
+
     [Header("Conversation")]
     [SerializeField] private string coworkerName = "Coworker";
     [TextArea(3, 6)]
-    [SerializeField] private string dialogue =
+    [SerializeField]
+    private string dialogue =
         "Could you take this paperwork to the manager's office? " +
         "I emailed it already, but apparently it feels more official on paper.";
+
     [Header("Interaction")]
     [SerializeField, Min(0.1f)] private float interactionDistance = 1.5f;
 
     private enum TaskStage { NotStarted, CollectPaperwork, DeliverPaperwork, Completed }
     private TaskStage stage = TaskStage.NotStarted;
+    private bool rewardGranted;
+    private bool hasHelpedNPC;
     private bool dialogueOpen;
+    private bool isRestoring;
+    private string pendingRestoreJson;
+    private bool referencesValidated;
+
+    public string SaveId => saveId;
     public string Objective => GetObjective();
+    public bool HasHelpedNPC => hasHelpedNPC || stage == TaskStage.Completed;
     public bool IsSpecialDeliveryComplete => stage == TaskStage.Completed;
     public bool IsAwaitingPickup => isActiveAndEnabled &&
         stage == TaskStage.CollectPaperwork &&
         paperwork != null && paperwork.activeInHierarchy;
     public bool IsAwaitingDelivery => isActiveAndEnabled &&
         stage == TaskStage.DeliverPaperwork;
+
+    public string CaptureStateJson()
+    {
+        return JsonUtility.ToJson(new SaveState
+        {
+            stage = stage,
+            rewardGranted = rewardGranted,
+            hasHelpedNPC = HasHelpedNPC
+        });
+    }
+
+    public void RestoreStateJson(string json)
+    {
+        if (string.IsNullOrWhiteSpace(json)) return;
+
+        if (!referencesValidated)
+        {
+            pendingRestoreJson = json;
+            return;
+        }
+
+        isRestoring = true;
+        try
+        {
+            SaveState state = JsonUtility.FromJson<SaveState>(json);
+            stage = state.stage;
+            rewardGranted = state.rewardGranted;
+            hasHelpedNPC = state.hasHelpedNPC || stage == TaskStage.Completed;
+
+            if (hasHelpedNPC && stage != TaskStage.Completed)
+                stage = TaskStage.Completed;
+
+            dialogueOpen = false;
+            ApplyStageVisuals();
+
+            // Recover a reward if the game closed during the audio delay after delivery.
+            if (stage == TaskStage.Completed && !rewardGranted && workspaceShop != null)
+            {
+                rewardGranted = true;
+                workspaceShop.GrantTaskReward();
+            }
+        }
+        finally
+        {
+            isRestoring = false;
+        }
+    }
+
+    private void ApplyStageVisuals()
+    {
+        if (paperwork != null)
+            paperwork.SetActive(stage == TaskStage.CollectPaperwork);
+
+        if (deliveredPaperwork != null)
+            deliveredPaperwork.SetActive(stage == TaskStage.Completed);
+    }
+
+    private void TriggerSaveIfEnabled()
+    {
+        if (!isRestoring && saveOnStateChange && CozySaveManager.Instance != null)
+            CozySaveManager.Instance.SaveAll();
+    }
 
     public CozyFocusHighlighter.Candidate GetFocusCandidate()
     {
@@ -57,7 +144,12 @@ public class CozyNPCInteraction : MonoBehaviour
         return default;
     }
 
-    private void OnEnable() { CozyFocusHighlighter.RegisterSource(this); }
+    private void OnEnable()
+    {
+        CozyFocusHighlighter.RegisterSource(this);
+        if (CozySaveManager.Instance != null)
+            CozySaveManager.Instance.RegisterModule(this);
+    }
 
     private void Start()
     {
@@ -65,6 +157,20 @@ public class CozyNPCInteraction : MonoBehaviour
         {
             Debug.LogError("CozyNPCInteraction: Assign Player, Paperwork, and Delivery Point.", this);
             enabled = false;
+            return;
+        }
+
+        referencesValidated = true;
+
+        // Ensure registration even if CozySaveManager initialized after OnEnable.
+        if (CozySaveManager.Instance != null)
+            CozySaveManager.Instance.RegisterModule(this);
+
+        if (!string.IsNullOrWhiteSpace(pendingRestoreJson))
+        {
+            string queued = pendingRestoreJson;
+            pendingRestoreJson = null;
+            RestoreStateJson(queued);
         }
     }
 
@@ -90,7 +196,12 @@ public class CozyNPCInteraction : MonoBehaviour
             delay = paperworkSound.length / pitch + 0.15f;
         }
         if (delay > 0f) yield return new WaitForSeconds(delay);
-        if (workspaceShop != null) workspaceShop.GrantTaskReward();
+        if (!rewardGranted && workspaceShop != null)
+        {
+            rewardGranted = true;
+            workspaceShop.GrantTaskReward();
+            TriggerSaveIfEnabled();
+        }
     }
 
     private void Update()
@@ -107,7 +218,12 @@ public class CozyNPCInteraction : MonoBehaviour
         if (!CozyFocusHighlighter.TryInteract(this)) return;
         if (dialogueOpen)
         {
-            if (stage == TaskStage.NotStarted) stage = TaskStage.CollectPaperwork;
+            if (stage == TaskStage.NotStarted)
+            {
+                stage = TaskStage.CollectPaperwork;
+                ApplyStageVisuals();
+                TriggerSaveIfEnabled();
+            }
             dialogueOpen = false;
             return;
         }
@@ -117,13 +233,16 @@ public class CozyNPCInteraction : MonoBehaviour
             paperwork.SetActive(false);
             PlayPaperworkSound();
             stage = TaskStage.DeliverPaperwork;
+            TriggerSaveIfEnabled();
             return;
         }
         if (stage == TaskStage.DeliverPaperwork && IsNear(deliveryPoint))
         {
             stage = TaskStage.Completed;
+            hasHelpedNPC = true;
             PlayPaperworkSound();
             if (deliveredPaperwork != null) deliveredPaperwork.SetActive(true);
+            TriggerSaveIfEnabled();
             StartCoroutine(GrantDeliveryRewardAfterPaperSound());
             return;
         }
@@ -194,8 +313,11 @@ public class CozyNPCInteraction : MonoBehaviour
     private void OnDisable()
     {
         CozyFocusHighlighter.UnregisterSource(this);
+        if (CozySaveManager.Instance != null)
+            CozySaveManager.Instance.UnregisterModule(this);
         dialogueOpen = false;
     }
+
     private void OnDrawGizmosSelected()
     {
         Gizmos.color = Color.yellow;
