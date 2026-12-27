@@ -32,8 +32,6 @@ public class CozyRapport : MonoBehaviour
 
     [Header("Save / Load")]
     [SerializeField] private bool loadOnAwake = true;
-    [SerializeField] private bool saveOnAward = true;
-    [SerializeField] private bool saveOnQuit = true;
     [SerializeField] private string saveFileName = "cozy_rapport_save.json";
 
     private readonly HashSet<string> awardedTasks = new HashSet<string>();
@@ -62,12 +60,6 @@ public class CozyRapport : MonoBehaviour
             LoadGame();
     }
 
-    /*private void OnApplicationQuit()
-    {
-        if (saveOnQuit)
-            SaveGame();
-    }*/
-
     public bool TryAwardOnce(string taskId, int amount, string message)
     {
         if (string.IsNullOrEmpty(taskId) || amount <= 0 || !awardedTasks.Add(taskId))
@@ -82,36 +74,11 @@ public class CozyRapport : MonoBehaviour
         if (rewardAudioSource != null && rewardAudioSource.isActiveAndEnabled && rewardSound != null)
             rewardAudioSource.PlayOneShot(rewardSound, rewardVolume);
 
-        if (saveOnAward && CozySaveManager.Instance != null)
-            CozySaveManager.Instance.SaveAll();
-
         return true;
     }
 
-    public void SaveGame()
-    {
-        try
-        {
-            string directory = Path.GetDirectoryName(SaveFilePath);
-            if (!string.IsNullOrEmpty(directory))
-                Directory.CreateDirectory(directory);
-
-            RapportSaveData data = new RapportSaveData
-            {
-                balance = Mathf.Max(0, balance),
-                lastAwardAmount = Mathf.Max(0, lastAwardAmount),
-                popupMessage = popupMessage ?? string.Empty,
-                awardedTasks = new List<string>(awardedTasks)
-            };
-
-            string json = JsonUtility.ToJson(data, prettyPrint: true);
-            File.WriteAllText(SaveFilePath, json);
-        }
-        catch (Exception ex)
-        {
-            Debug.LogError($"Failed to save CozyRapport JSON to '{SaveFilePath}': {ex.Message}", this);
-        }
-    }
+    // Legacy callers must not write a second save file outside the menu.
+    public void SaveGame() { }
 
     public bool LoadGame()
     {

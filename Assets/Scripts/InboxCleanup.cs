@@ -17,7 +17,6 @@ public class InboxCleanup : MonoBehaviour, ICozySaveable
 
     [Header("Save System")]
     [SerializeField] private string saveId = "inbox_cleanup";
-    [SerializeField] private bool saveOnStateChange = true;
 
     [Header("Reward")]
     [SerializeField] private PlayerWorkspaceShop workspaceShop;
@@ -128,7 +127,6 @@ public class InboxCleanup : MonoBehaviour, ICozySaveable
     private bool waitingForNext;
     private bool completed;
     private bool initialized;
-    private bool isRestoring;
     private string pendingRestoreJson;
 
     private string feedback =
@@ -159,31 +157,19 @@ public class InboxCleanup : MonoBehaviour, ICozySaveable
             return;
         }
 
-        isRestoring = true;
-        try
-        {
-            SaveState state = JsonUtility.FromJson<SaveState>(json);
-            currentEmail = Mathf.Clamp(state.currentEmail, 0, emails.Length);
-            mistakes = Mathf.Max(0, state.mistakes);
-            waitingForNext = state.waitingForNext && !state.completed && currentEmail < emails.Length;
-            completed = state.completed || currentEmail >= emails.Length;
-            feedback = string.IsNullOrEmpty(state.feedback)
-                ? "Choose Reply, Forward, or Archive. Take your time."
-                : state.feedback;
+        SaveState state = JsonUtility.FromJson<SaveState>(json);
+        currentEmail = Mathf.Clamp(state.currentEmail, 0, emails.Length);
+        mistakes = Mathf.Max(0, state.mistakes);
+        waitingForNext = state.waitingForNext && !state.completed && currentEmail < emails.Length;
+        completed = state.completed || currentEmail >= emails.Length;
+        feedback = string.IsNullOrEmpty(state.feedback)
+            ? "Choose Reply, Forward, or Archive. Take your time."
+            : state.feedback;
 
-            RefreshDisplay();
-        }
-        finally
-        {
-            isRestoring = false;
-        }
+        RefreshDisplay();
     }
 
-    private void TriggerSaveIfEnabled()
-    {
-        if (!isRestoring && saveOnStateChange && CozySaveManager.Instance != null)
-            CozySaveManager.Instance.SaveAll();
-    }
+    private CozySaveManager saveManager;
 
     private void Awake()
     {
@@ -223,25 +209,18 @@ public class InboxCleanup : MonoBehaviour, ICozySaveable
 
     private void OnEnable()
     {
-        if (CozySaveManager.Instance != null)
-            CozySaveManager.Instance.RegisterModule(this);
-
-        if (initialized)
-        {
-            RefreshDisplay();
-        }
+        if (initialized) RefreshDisplay();
     }
 
+    // Register once on first use. Reopening the inbox must not reload
+    // the last disk snapshot over answers given during this session.
     private void Start()
     {
-        // Ensure registration even if CozySaveManager initialized after OnEnable.
-        if (CozySaveManager.Instance != null)
-            CozySaveManager.Instance.RegisterModule(this);
-    }
-
-    private void OnDisable()
-    {
-        // Do NOT unregister here, because closing the inbox window disables this GameObject.
+        saveManager = CozySaveManager.Instance;
+        if (saveManager != null)
+            saveManager.RegisterModule(this);
+        else
+            Debug.LogWarning("Inbox progress cannot be saved without CozySaveManager.", this);
     }
 
     private void ChooseReply()
@@ -281,7 +260,6 @@ public class InboxCleanup : MonoBehaviour, ICozySaveable
         }
 
         RefreshDisplay();
-        TriggerSaveIfEnabled();
     }
 
     private void NextEmail()
@@ -306,7 +284,6 @@ public class InboxCleanup : MonoBehaviour, ICozySaveable
         }
 
         RefreshDisplay();
-        TriggerSaveIfEnabled();
     }
 
     private void RefreshDisplay()
@@ -378,7 +355,6 @@ public class InboxCleanup : MonoBehaviour, ICozySaveable
         if (nextButton != null)
             nextButton.onClick.RemoveListener(NextEmail);
 
-        if (CozySaveManager.Instance != null)
-            CozySaveManager.Instance.UnregisterModule(this);
+        if (saveManager != null) saveManager.UnregisterModule(this);
     }
 }

@@ -45,25 +45,34 @@ public class CozyDeskItem : MonoBehaviour
 
     private void Awake()
     {
-        // Editor placement is the tidy/closed placement.
+        if (!poseInitialized) RestoreTidyState(false);
+    }
+
+    private bool poseInitialized;
+    private void InitializePose()
+    {
+        if (poseInitialized) return;
+        poseInitialized = true;
         tidyPosition = transform.localPosition;
         tidyRotation = transform.localRotation;
+    }
 
-        transform.localPosition =
-            tidyPosition + messyPositionOffset;
-
-        transform.localRotation =
+    // Applying a snapshot never plays the action clip or starts a tween.
+    public void RestoreTidyState(bool organized)
+    {
+        InitializePose();
+        moving = false;
+        elapsed = 0f;
+        transform.localPosition = organized ? tidyPosition : tidyPosition + messyPositionOffset;
+        transform.localRotation = organized ? tidyRotation :
             tidyRotation * Quaternion.Euler(messyRotationOffset);
+        tidy = organized || (Vector3.Distance(transform.localPosition, tidyPosition) < 0.001f &&
+            Quaternion.Angle(transform.localRotation, tidyRotation) < 0.1f);
+    }
 
-        tidy =
-            Vector3.Distance(
-                transform.localPosition,
-                tidyPosition
-            ) < 0.001f &&
-            Quaternion.Angle(
-                transform.localRotation,
-                tidyRotation
-            ) < 0.1f;
+    public void FinishPendingMove()
+    {
+        if (moving) RestoreTidyState(true);
     }
 
     public void Straighten()

@@ -21,14 +21,11 @@ public class PlayerWorkspaceShop : MonoBehaviour, ICozySaveable
     [SerializeField, Min(0)] private int decorationCost = 15;
     [SerializeField, Min(0)] private int taskReward = 25;
     [SerializeField, Min(0.1f)] private float interactionDistance = 1.5f;
-    [SerializeField] private bool saveOnChange = true;
 
     [Header("Reward Popup")]
     [SerializeField] private CozyRewardPopup rewardPopup;
 
     private string pendingRestoreJson;
-    private bool hasRestoredState;
-    private bool isRestoring;
 
     private void Awake()
     {
@@ -69,23 +66,9 @@ public class PlayerWorkspaceShop : MonoBehaviour, ICozySaveable
 
     public string SaveId => "workspace-shop";
 
-    private void OnEnable()
-    {
-        if (CozySaveManager.Instance != null)
-            CozySaveManager.Instance.RegisterModule(this);
-    }
-
-    private void OnDisable()
-    {
-        if (CozySaveManager.Instance != null)
-            CozySaveManager.Instance.UnregisterModule(this);
-    }
-
-    private void TriggerSaveIfEnabled()
-    {
-        if (!isRestoring && saveOnChange && CozySaveManager.Instance != null)
-            CozySaveManager.Instance.SaveAll();
-    }
+    // The desk temporarily disables the shop UI. Keep the wallet registered
+    // until destruction so manual saves include purchases and rewards.
+    private CozySaveManager saveManager;
 
     public string CaptureStateJson()
     {
@@ -135,71 +118,62 @@ public class PlayerWorkspaceShop : MonoBehaviour, ICozySaveable
         ShopSaveState state = JsonUtility.FromJson<ShopSaveState>(json);
         if (state == null) return;
 
-        isRestoring = true;
-        try
+        balance = state.balance;
+        inboxRewardReceived = state.inboxCompleted;
+        rewardReceived = state.rewardReceived;
+        decorationPurchased = state.decorationPurchased;
+
+        var ownedNames = new HashSet<string>(
+            state.purchasedItemNames ?? new List<string>());
+        var placedByItemName = new Dictionary<string, PlacedObjectRecord>();
+        var placedByObjectName = new Dictionary<string, PlacedObjectRecord>();
+
+        if (state.placedObjects != null)
         {
-            balance = state.balance;
-            inboxRewardReceived = state.inboxCompleted;
-            rewardReceived = state.rewardReceived;
-            decorationPurchased = state.decorationPurchased;
-            hasRestoredState = true;
-
-            var ownedNames = new HashSet<string>(
-                state.purchasedItemNames ?? new List<string>());
-            var placedByItemName = new Dictionary<string, PlacedObjectRecord>();
-            var placedByObjectName = new Dictionary<string, PlacedObjectRecord>();
-
-            if (state.placedObjects != null)
+            for (int i = 0; i < state.placedObjects.Count; i++)
             {
-                for (int i = 0; i < state.placedObjects.Count; i++)
+                PlacedObjectRecord record = state.placedObjects[i];
+                if (!string.IsNullOrEmpty(record.itemName))
+                    placedByItemName[record.itemName] = record;
+                if (!string.IsNullOrEmpty(record.objectName))
+                    placedByObjectName[record.objectName] = record;
+            }
+        }
+
+        if (items != null)
+        {
+            for (int i = 0; i < items.Length; i++)
+            {
+                ShopItem item = items[i];
+                if (item == null) continue;
+
+                bool hasPlacedRecord =
+                    (!string.IsNullOrEmpty(item.itemName) && placedByItemName.ContainsKey(item.itemName)) ||
+                    (item.placedObject != null && placedByObjectName.ContainsKey(item.placedObject.name));
+
+                bool isOwned =
+                    (!string.IsNullOrEmpty(item.itemName) && ownedNames.Contains(item.itemName)) ||
+                    hasPlacedRecord ||
+                    (i == 0 && decorationPurchased);
+
+                item.purchased = isOwned;
+
+                if (item.placedObject != null)
                 {
-                    PlacedObjectRecord record = state.placedObjects[i];
-                    if (!string.IsNullOrEmpty(record.itemName))
-                        placedByItemName[record.itemName] = record;
-                    if (!string.IsNullOrEmpty(record.objectName))
-                        placedByObjectName[record.objectName] = record;
+                    bool shouldBeActive = isOwned;
+                    if (!string.IsNullOrEmpty(item.itemName) &&
+                        placedByItemName.TryGetValue(item.itemName, out PlacedObjectRecord recByItem))
+                        shouldBeActive = recByItem.isActive;
+                    else if (placedByObjectName.TryGetValue(item.placedObject.name, out PlacedObjectRecord recByObj))
+                        shouldBeActive = recByObj.isActive;
+
+                    item.placedObject.SetActive(shouldBeActive);
                 }
             }
-
-            if (items != null)
-            {
-                for (int i = 0; i < items.Length; i++)
-                {
-                    ShopItem item = items[i];
-                    if (item == null) continue;
-
-                    bool hasPlacedRecord =
-                        (!string.IsNullOrEmpty(item.itemName) && placedByItemName.ContainsKey(item.itemName)) ||
-                        (item.placedObject != null && placedByObjectName.ContainsKey(item.placedObject.name));
-
-                    bool isOwned =
-                        (!string.IsNullOrEmpty(item.itemName) && ownedNames.Contains(item.itemName)) ||
-                        hasPlacedRecord ||
-                        (i == 0 && decorationPurchased);
-
-                    item.purchased = isOwned;
-
-                    if (item.placedObject != null)
-                    {
-                        bool shouldBeActive = isOwned;
-                        if (!string.IsNullOrEmpty(item.itemName) &&
-                            placedByItemName.TryGetValue(item.itemName, out PlacedObjectRecord recByItem))
-                            shouldBeActive = recByItem.isActive;
-                        else if (placedByObjectName.TryGetValue(item.placedObject.name, out PlacedObjectRecord recByObj))
-                            shouldBeActive = recByObj.isActive;
-
-                        item.placedObject.SetActive(shouldBeActive);
-                    }
-                }
-            }
-
-            if (items != null && items.Length > 0 && items[0] != null && items[0].purchased)
-                decorationPurchased = true;
         }
-        finally
-        {
-            isRestoring = false;
-        }
+
+        if (items != null && items.Length > 0 && items[0] != null && items[0].purchased)
+            decorationPurchased = true;
     }
 
     [Header("Decoration Catalog")]
@@ -281,9 +255,6 @@ public class PlayerWorkspaceShop : MonoBehaviour, ICozySaveable
 
     private void Start()
     {
-        if (CozySaveManager.Instance != null)
-            CozySaveManager.Instance.RegisterModule(this);
-
         activeShop = this;
         if (items == null) items = new ShopItem[0];
         var seen = new HashSet<GameObject>();
@@ -309,6 +280,11 @@ public class PlayerWorkspaceShop : MonoBehaviour, ICozySaveable
             item.placedObject.SetActive(item.purchased);
         }
         initialized = true;
+        saveManager = CozySaveManager.Instance;
+        if (saveManager != null)
+            saveManager.RegisterModule(this);
+        else
+            Debug.LogWarning("Shop progress cannot be saved without CozySaveManager.", this);
 
         if (!string.IsNullOrWhiteSpace(pendingRestoreJson))
         {
@@ -326,7 +302,6 @@ public class PlayerWorkspaceShop : MonoBehaviour, ICozySaveable
         if (rewardPopup != null) rewardPopup.ShowReward(15, balance);
         PlayRewardSound();
         ShowNotification("Inbox cleaned! Earned $15.");
-        TriggerSaveIfEnabled();
     }
 
     public void GrantTaskReward()
@@ -337,7 +312,6 @@ public class PlayerWorkspaceShop : MonoBehaviour, ICozySaveable
         if (rewardPopup != null) rewardPopup.ShowReward(taskReward, balance);
         PlayRewardSound();
         ShowNotification($"Paperwork delivered! Earned ${taskReward}.");
-        TriggerSaveIfEnabled();
     }
 
     private void PlayRewardSound()
@@ -395,7 +369,6 @@ public class PlayerWorkspaceShop : MonoBehaviour, ICozySaveable
         ShowNotification(item.itemName + " placed in your cubicle!");
         if (!HasAffordableItem()) shopExpanded = false;
         panelClickFrame = Time.frameCount;
-        TriggerSaveIfEnabled();
     }
 
     public void DrawMainMenuCatalog(GUIStyle label, GUIStyle button)
@@ -502,6 +475,7 @@ public class PlayerWorkspaceShop : MonoBehaviour, ICozySaveable
 
     private void OnDestroy()
     {
+        if (saveManager != null) saveManager.UnregisterModule(this);
         if (activeShop == this) activeShop = null;
     }
 

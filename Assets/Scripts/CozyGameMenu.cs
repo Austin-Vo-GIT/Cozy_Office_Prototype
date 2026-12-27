@@ -88,26 +88,22 @@ public class CozyGameMenu : MonoBehaviour
 
     public void SaveRapportProgress()
     {
+        if (!open || instance != this || !isActiveAndEnabled) return;
         ClickSound();
-
-        if (CozySaveManager.Instance != null)
+        CozySaveManager manager = CozySaveManager.Instance;
+        if (manager == null)
+            saveStatusMessage = "Save manager missing. Progress was not saved.";
+        else
         {
-            bool ok = CozySaveManager.Instance.SaveAll();
-            saveStatusMessage = ok ? "Saved game progress." : "Failed to save progress.";
-            saveMessageTimer = SaveToastDuration;
-            return;
+            bool ok = manager.SaveFromMenu(this);
+            saveStatusMessage = ok ? "Saved game progress." : "Save failed. Check the Console.";
         }
-
-        if (rapport == null)
-        {
-            saveStatusMessage = "Assign CozySaveManager or Rapport to save.";
-            saveMessageTimer = SaveToastDuration;
-            return;
-        }
-
-        rapport.SaveGame();
-        saveStatusMessage = "Saved rapport progress.";
         saveMessageTimer = SaveToastDuration;
+    }
+
+    internal void PrepareDeskForSave()
+    {
+        if (deskOrganizer != null) deskOrganizer.PrepareForManualSave();
     }
 
     private void OpenMenu()

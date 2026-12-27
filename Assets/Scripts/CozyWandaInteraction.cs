@@ -3,7 +3,7 @@ using UnityEngine.Events;
 using UnityEngine.InputSystem;
 
 [DisallowMultipleComponent]
-public class CozyWandaInteraction : MonoBehaviour
+public class CozyWandaInteraction : MonoBehaviour, ICozySaveable
 {
     [Header("Dialogue Portrait")]
     [SerializeField] private Texture2D dialoguePortrait;
@@ -56,13 +56,58 @@ public class CozyWandaInteraction : MonoBehaviour
 
     private void Awake()
     {
-        // Prototype unlock lasts for this scene instance; saving/day changes come later.
+        // Start registers with the manager after Awake has initialized the scene.
         daydreamingUnlocked = false;
         if (playerMovement == null)
         {
             Debug.LogError("CozyWandaInteraction: Assign Player Movement on Wanda.", this);
             enabled = false;
         }
+    }
+
+    [System.Serializable]
+    private class WandaState
+    {
+        public bool daydreamingUnlocked;
+    }
+
+    public string SaveId => "wanda-daydreaming";
+    private CozySaveManager saveManager;
+
+    // Stay registered through temporary disables. Re-enabling must not
+    // reapply an older save over a conversation completed this session.
+    private void Start()
+    {
+        saveManager = CozySaveManager.Instance;
+        if (saveManager != null)
+            saveManager.RegisterModule(this);
+        else
+            Debug.LogWarning("Wanda could not find the scene's CozySaveManager.", this);
+    }
+
+    private void OnDestroy()
+    {
+        if (saveManager != null)
+            saveManager.UnregisterModule(this);
+    }
+
+    public string CaptureStateJson()
+    {
+        return JsonUtility.ToJson(new WandaState
+        {
+            daydreamingUnlocked = this.daydreamingUnlocked
+        });
+    }
+
+    public void RestoreStateJson(string json)
+    {
+        if (string.IsNullOrWhiteSpace(json)) return;
+        WandaState state = JsonUtility.FromJson<WandaState>(json);
+        if (state == null) return;
+        CloseDialogue();
+        showingIntroduction = false;
+        popupRemaining = 0f;
+        daydreamingUnlocked = state.daydreamingUnlocked;
     }
 
     private void OnEnable() { CozyFocusHighlighter.RegisterSource(this); }

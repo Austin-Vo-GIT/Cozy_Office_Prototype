@@ -41,7 +41,6 @@ public class CozySaveManager : MonoBehaviour
 
     [Header("Save Settings")]
     [SerializeField] private bool loadOnStart = true;
-    //[SerializeField] private bool saveOnQuit = true;
     [SerializeField] private string saveFileName = "cozy_game_save.json";
 
     public static CozySaveManager Instance { get; private set; }
@@ -75,12 +74,6 @@ public class CozySaveManager : MonoBehaviour
             LoadAll();
     }
 
-    /*private void OnApplicationQuit()
-    {
-        if (saveOnQuit)
-            SaveAll();
-    }*/
-
     public void RegisterModule(ICozySaveable module)
     {
         if (module == null || string.IsNullOrWhiteSpace(module.SaveId)) return;
@@ -102,10 +95,22 @@ public class CozySaveManager : MonoBehaviour
         registeredModules.Remove(module);
     }
 
-    public bool SaveAll()
+    // Compatibility for older task/shop components that request an autosave.
+    // Only a deliberate menu action may write the game file.
+    public bool SaveAll() => false;
+
+    internal bool SaveFromMenu(CozyGameMenu caller)
     {
+        if (Instance != this || !isActiveAndEnabled || caller == null ||
+            !CozyGameMenu.IsOpen || !caller.isActiveAndEnabled) return false;
+        if (gameMenu != caller || rapport == null)
+        {
+            Debug.LogError("Assign the active GameMenu and RapportSystem on SaveManager.", this);
+            return false;
+        }
         try
         {
+            caller.PrepareDeskForSave();
             GameSaveData data = new GameSaveData();
 
             if (gameMenu != null)
@@ -127,11 +132,9 @@ public class CozySaveManager : MonoBehaviour
                     combinedModules[module.SaveId] = payload;
             }
 
-            // Keep cache in sync with what we're writing to disk.
-            lastLoadedModulePayloads.Clear();
+            // Publish the cache only after the file write succeeds.
             foreach (KeyValuePair<string, string> pair in combinedModules)
             {
-                lastLoadedModulePayloads[pair.Key] = pair.Value;
                 data.modules.Add(new ModuleSaveEntry
                 {
                     saveId = pair.Key,
@@ -147,6 +150,9 @@ public class CozySaveManager : MonoBehaviour
 
             string json = JsonUtility.ToJson(data, prettyPrint: true);
             File.WriteAllText(SaveFilePath, json);
+            lastLoadedModulePayloads.Clear();
+            foreach (KeyValuePair<string, string> pair in combinedModules)
+                lastLoadedModulePayloads[pair.Key] = pair.Value;
             return true;
         }
         catch (Exception ex)
